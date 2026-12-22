@@ -27,6 +27,7 @@ jobs:
 
       - name: 초안 만들기
         id: make
+        shell: bash   # pipefail: 파이썬이 실패하면 이 단계에서 바로 멈춤
         env:
           GITHUB_TOKEN: ${{ github.token }}
           MODEL: ${{ vars.MODEL }}   # 비워두면 openai/gpt-4.1

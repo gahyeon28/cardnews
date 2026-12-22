@@ -58,9 +58,14 @@ def write(articles):
     # shortcut: 무료 한도는 요청당 입력 토큰이 작아서 기사 25개·요약 150자로 자름, 유료로 바꾸면 늘려도 됨
     listing = "\n".join(f"- [{a['source']}] {a['title']} ({a['url']})\n  {a['summary'][:150]}" for a in articles[:25])
     r = requests.post(API_URL, timeout=120,
-                      headers={"Authorization": f"Bearer {os.environ['GITHUB_TOKEN']}"},
+                      headers={"Authorization": f"Bearer {os.environ['GITHUB_TOKEN']}",
+                               "Accept": "application/vnd.github+json",
+                               "X-GitHub-Api-Version": "2022-11-28"},
                       json={"model": MODEL, "max_tokens": 3000,
                             "messages": [{"role": "user", "content": PROMPT + listing}]})
-    if not r.ok:
-        raise RuntimeError(f"AI 호출 실패 {r.status_code}: {r.text[:500]}")
-    return parse(r.json()["choices"][0]["message"]["content"])
+    try:
+        content = r.json()["choices"][0]["message"]["content"]
+    except (ValueError, KeyError, IndexError):
+        # 실패 원인을 로그에서 바로 볼 수 있게 응답을 그대로 보여 줌
+        raise RuntimeError(f"AI 응답 이상 (상태 {r.status_code}, 주소 {r.url}, 리다이렉트 {[h.status_code for h in r.history]}): {r.text[:500]!r}")
+    return parse(content)

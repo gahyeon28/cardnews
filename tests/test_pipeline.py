@@ -95,3 +95,17 @@ def test_write_calls_github_models(monkeypatch):
     assert post["category"] == "반도체"
     assert sent["headers"]["Authorization"] == "Bearer t"
     assert sent["json"]["messages"][0]["content"].count("- [s]") == 25
+
+
+def test_write_reports_non_json_response(monkeypatch):
+    import write as w
+
+    class Bad:
+        status_code, url, history, text = 200, "https://x", [], "<html>login</html>"
+        def json(self):
+            raise ValueError("no json")
+
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    monkeypatch.setattr(w.requests, "post", lambda url, **kw: Bad())
+    with pytest.raises(RuntimeError, match="<html>login"):
+        w.write([{"source": "s", "title": "t", "url": "u", "summary": "x"}])
