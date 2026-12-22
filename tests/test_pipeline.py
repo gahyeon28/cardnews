@@ -84,7 +84,7 @@ def test_write_calls_ai_api(monkeypatch):
     import write as w
 
     class Resp:
-        ok = True
+        ok, status_code = True, 200
         def json(self):
             return {"choices": [{"message": {"content": json.dumps(SAMPLE, ensure_ascii=False)}}]}
 
@@ -109,3 +109,22 @@ def test_write_reports_non_json_response(monkeypatch):
     monkeypatch.setattr(w.requests, "post", lambda url, **kw: Bad())
     with pytest.raises(RuntimeError, match="<html>login"):
         w.write([{"source": "s", "title": "t", "url": "u", "summary": "x"}])
+
+
+def test_write_retries_then_falls_back(monkeypatch):
+    import write as w
+
+    class R:
+        def __init__(self, code, body):
+            self.status_code, self._body, self.text = code, body, json.dumps(body)
+        def json(self):
+            return self._body
+
+    ok = {"choices": [{"message": {"content": json.dumps(SAMPLE, ensure_ascii=False)}}]}
+    replies = [R(503, [{"error": {"code": 503}}])] * 3 + [R(200, ok)]
+    models = []
+    monkeypatch.setenv("GEMINI_API_KEY", "t")
+    monkeypatch.setattr(w.time, "sleep", lambda s: None)
+    monkeypatch.setattr(w.requests, "post", lambda url, **kw: models.append(kw["json"]["model"]) or replies.pop(0))
+    assert w.write([{"source": "s", "title": "t", "url": "u", "summary": "x"}])["category"] == "반도체"
+    assert models == [w.MODEL] * 3 + [w.FALLBACK_MODEL]

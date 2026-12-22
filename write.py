@@ -2,12 +2,15 @@
 import json
 import os
 import re
+import time
 
 import requests
 
 # Gemini API 무료 등급 (OpenAI 호환 주소). 하루 1회면 무료 한도 안
 API_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 MODEL = os.environ.get("MODEL") or "gemini-flash-latest"
+FALLBACK_MODEL = "gemini-flash-lite-latest"  # 기본 모델이 붐비면 가벼운 모델로
+RETRY_WAITS = [30, 90]  # 서버 혼잡(429·5xx)·시간 초과 때 기다렸다 다시 시도 (초)
 CATEGORIES = {"IT", "AI", "반도체"}
 TYPES = {"cover", "text", "number", "list", "outro"}
 
@@ -57,13 +60,31 @@ def write(articles):
         raise ValueError("새 기사가 없어요")
     # shortcut: 무료 한도를 아끼려고 기사 25개·요약 150자로 자름, 유료로 바꾸면 늘려도 됨
     listing = "\n".join(f"- [{a['source']}] {a['title']} ({a['url']})\n  {a['summary'][:150]}" for a in articles[:25])
-    r = requests.post(API_URL, timeout=300,
-                      headers={"Authorization": f"Bearer {os.environ['GEMINI_API_KEY']}"},
-                      json={"model": MODEL, "max_tokens": 3000,
-                            "messages": [{"role": "user", "content": PROMPT + listing}]})
-    try:
-        content = r.json()["choices"][0]["message"]["content"]
-    except (ValueError, KeyError, IndexError, TypeError):
-        # 실패 원인을 로그에서 바로 볼 수 있게 응답을 그대로 보여 줌
-        raise RuntimeError(f"AI 응답 이상 (상태 {r.status_code}, 주소 {r.url}, 리다이렉트 {[h.status_code for h in r.history]}): {r.text[:500]!r}")
-    return parse(content)
+    return parse(ask(PROMPT + listing))
+
+
+def ask(prompt):
+    """혼잡·시간 초과면 기다렸다 재시도하고, 그래도 안 되면 가벼운 모델로 한 번 더."""
+    last = None
+    for model in (MODEL, FALLBACK_MODEL):
+        for wait in [0] + RETRY_WAITS:
+            time.sleep(wait)
+            try:
+                r = requests.post(API_URL, timeout=300,
+                                  headers={"Authorization": f"Bearer {os.environ['GEMINI_API_KEY']}"},
+                                  json={"model": model, "max_tokens": 8000,
+                                        "messages": [{"role": "user", "content": prompt}]})
+            except requests.Timeout:
+                last = f"{model}: 시간 초과"
+                print(f"{last}, 다시 시도")
+                continue
+            if r.status_code == 429 or r.status_code >= 500:
+                last = f"{model}: 상태 {r.status_code} {r.text[:200]!r}"
+                print(f"{last}, 다시 시도")
+                continue
+            try:
+                return r.json()["choices"][0]["message"]["content"]
+            except (ValueError, KeyError, IndexError, TypeError):
+                # 키·모델 이름 오류 등은 다시 해도 똑같으니 바로 멈추고 응답을 보여 줌
+                raise RuntimeError(f"AI 응답 이상 (상태 {r.status_code}): {r.text[:500]!r}")
+    raise RuntimeError(f"AI 서버가 계속 혼잡해요. 나중에 다시 실행하세요. 마지막 오류: {last}")
