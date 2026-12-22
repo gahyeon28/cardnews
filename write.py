@@ -63,7 +63,7 @@ def write(articles):
                             "messages": [{"role": "user", "content": PROMPT + listing}]})
     try:
         content = r.json()["choices"][0]["message"]["content"]
-    except (ValueError, KeyError, IndexError):
+        except (ValueError, KeyError, IndexError, TypeError):
         # 실패 원인을 로그에서 바로 볼 수 있게 응답을 그대로 보여 줌
         raise RuntimeError(f"AI 응답 이상 (상태 {r.status_code}, 주소 {r.url}, 리다이렉트 {[h.status_code for h in r.history]}): {r.text[:500]!r}")
     return parse(content)
