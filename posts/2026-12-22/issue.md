@@ -5,17 +5,17 @@
 ![3](https://raw.githubusercontent.com/gahyeon28/cardnews/main/posts/2026-12-22/3.jpg)
 ![4](https://raw.githubusercontent.com/gahyeon28/cardnews/main/posts/2026-12-22/4.jpg)
 ![5](https://raw.githubusercontent.com/gahyeon28/cardnews/main/posts/2026-12-22/5.jpg)
+![6](https://raw.githubusercontent.com/gahyeon28/cardnews/main/posts/2026-12-22/6.jpg)
 
 ## 캡션 (이 칸을 고치면 고친 내용으로 올라가요)
 <!-- caption -->
-AI 반도체 뉴스마다 나오는 HBM, 한 번에 정리했어요.
-저장해두고 다시 보세요!
+미국 하원이 중국의 AI 반도체 확보를 막는 수출통제법을 가결했어요. 트럼프 대통령 서명만 남겨둔 가운데, 국내 반도체 공급망에 어떤 파장이 일어날지 확인해 보세요!
 
-#반도체 #HBM #AI반도체 #IT뉴스 #카드뉴스
+#반도체 #미국하원 #수출통제 #AI반도체 #IT뉴스 #취업준비 #시사상식
 <!-- /caption -->
 
 ## 출처 (사실 확인용)
-- 예시 데이터 
+- 디일렉 https://www.thelec.kr/news/articleView.html?idxno=67199
 
 ---
 확인 후 **approved** 라벨을 붙이면 인스타그램에 올라가요. 올리지 않으려면 그냥 닫으세요.
