@@ -78,3 +78,20 @@ def test_publish_calls_api_in_order(monkeypatch):
     assert len(posts) == 5 + 2  # 이미지 5장 + 캐러셀 + 게시
     assert posts[5][2]["media_type"] == "CAROUSEL" and posts[5][2]["caption"].startswith("AI 반도체")
     assert posts[-1][1] == "42/media_publish"
+
+
+def test_write_calls_github_models(monkeypatch):
+    import write as w
+
+    class Resp:
+        ok = True
+        def json(self):
+            return {"choices": [{"message": {"content": json.dumps(SAMPLE, ensure_ascii=False)}}]}
+
+    sent = {}
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    monkeypatch.setattr(w.requests, "post", lambda url, **kw: sent.update(url=url, **kw) or Resp())
+    post = w.write([{"source": "s", "title": "t", "url": "u", "summary": "x" * 500}] * 40)
+    assert post["category"] == "반도체"
+    assert sent["headers"]["Authorization"] == "Bearer t"
+    assert sent["json"]["messages"][0]["content"].count("- [s]") == 25

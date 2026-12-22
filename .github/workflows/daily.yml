@@ -13,6 +13,7 @@ on:
 permissions:
   contents: write
   issues: write
+  models: read   # GitHub Models 무료 AI 사용
 
 jobs:
   draft:
@@ -27,7 +28,8 @@ jobs:
       - name: 초안 만들기
         id: make
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          MODEL: ${{ vars.MODEL }}   # 비워두면 openai/gpt-4.1
         run: echo "dir=$(python make_post.py ${{ inputs.sample && '--sample' || '' }} | tail -1)" >> "$GITHUB_OUTPUT"
 
       - name: 이미지 커밋
