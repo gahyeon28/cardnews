@@ -80,7 +80,7 @@ def test_publish_calls_api_in_order(monkeypatch):
     assert posts[-1][1] == "42/media_publish"
 
 
-def test_write_calls_github_models(monkeypatch):
+def test_write_calls_ai_api(monkeypatch):
     import write as w
 
     class Resp:
@@ -89,7 +89,7 @@ def test_write_calls_github_models(monkeypatch):
             return {"choices": [{"message": {"content": json.dumps(SAMPLE, ensure_ascii=False)}}]}
 
     sent = {}
-    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    monkeypatch.setenv("GEMINI_API_KEY", "t")
     monkeypatch.setattr(w.requests, "post", lambda url, **kw: sent.update(url=url, **kw) or Resp())
     post = w.write([{"source": "s", "title": "t", "url": "u", "summary": "x" * 500}] * 40)
     assert post["category"] == "반도체"
@@ -105,7 +105,7 @@ def test_write_reports_non_json_response(monkeypatch):
         def json(self):
             raise ValueError("no json")
 
-    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    monkeypatch.setenv("GEMINI_API_KEY", "t")
     monkeypatch.setattr(w.requests, "post", lambda url, **kw: Bad())
     with pytest.raises(RuntimeError, match="<html>login"):
         w.write([{"source": "s", "title": "t", "url": "u", "summary": "x"}])

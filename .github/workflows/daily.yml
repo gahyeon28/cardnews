@@ -13,7 +13,6 @@ on:
 permissions:
   contents: write
   issues: write
-  models: read   # GitHub Models 무료 AI 사용
 
 jobs:
   draft:
@@ -29,9 +28,11 @@ jobs:
         id: make
         shell: bash   # pipefail: 파이썬이 실패하면 이 단계에서 바로 멈춤
         env:
-          GITHUB_TOKEN: ${{ github.token }}
-          MODEL: ${{ vars.MODEL }}   # 비워두면 openai/gpt-4.1
-        run: echo "dir=$(python make_post.py ${{ inputs.sample && '--sample' || '' }} | tail -1)" >> "$GITHUB_OUTPUT"
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          MODEL: ${{ vars.MODEL }}   # 비워두면 gemini-flash-latest
+        run: |
+          dir=$(python make_post.py ${{ inputs.sample && '--sample' || '' }} | tail -1)
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
 
       - name: 이미지 커밋
         run: |
