@@ -3,9 +3,11 @@ import json
 import os
 import re
 
-import anthropic
+import requests
 
-MODEL = os.environ.get("MODEL", "claude-sonnet-5-5")
+# GitHub Models: Actions의 GITHUB_TOKEN으로 무료 호출 (하루 1회면 무료 한도 안)
+API_URL = "https://models.github.ai/inference/chat/completions"
+MODEL = os.environ.get("MODEL") or "openai/gpt-4.1"
 CATEGORIES = {"IT", "AI", "반도체"}
 TYPES = {"cover", "text", "number", "list", "outro"}
 
@@ -53,9 +55,12 @@ def parse(text):
 def write(articles):
     if not articles:
         raise ValueError("새 기사가 없어요")
-    listing = "\n".join(f"- [{a['source']}] {a['title']} ({a['url']})\n  {a['summary']}" for a in articles[:60])
-    msg = anthropic.Anthropic().messages.create(
-        model=MODEL, max_tokens=4000,
-        messages=[{"role": "user", "content": PROMPT + listing}],
-    )
-    return parse(msg.content[0].text)
+    # shortcut: 무료 한도는 요청당 입력 토큰이 작아서 기사 25개·요약 150자로 자름, 유료로 바꾸면 늘려도 됨
+    listing = "\n".join(f"- [{a['source']}] {a['title']} ({a['url']})\n  {a['summary'][:150]}" for a in articles[:25])
+    r = requests.post(API_URL, timeout=120,
+                      headers={"Authorization": f"Bearer {os.environ['GITHUB_TOKEN']}"},
+                      json={"model": MODEL, "max_tokens": 3000,
+                            "messages": [{"role": "user", "content": PROMPT + listing}]})
+    if not r.ok:
+        raise RuntimeError(f"AI 호출 실패 {r.status_code}: {r.text[:500]}")
+    return parse(r.json()["choices"][0]["message"]["content"])

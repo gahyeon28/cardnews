@@ -1,5 +1,4 @@
 feedparser
-anthropic
 playwright
 requests
 pytest

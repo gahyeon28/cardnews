@@ -28,7 +28,7 @@ pytest -q
 
 ## 처음 설정 (순서대로)
 1. **GitHub 저장소를 공개(public)로 만들고 올리기.** 인스타 API가 이미지를 공개 주소에서 가져가기 때문이에요.
-2. **AI 키:** 저장소 Settings → Secrets and variables → Actions → `ANTHROPIC_API_KEY` 등록
+2. **AI:** 키 등록 필요 없음. Actions 안에서 GitHub Models(무료)를 GITHUB_TOKEN으로 호출해요. 모델을 바꾸려면 Settings → Secrets and variables → Actions → Variables에 `MODEL` 추가 (예: `openai/gpt-4.1-mini`)
 3. **샘플로 테스트:** Actions 탭 → "매일 카드뉴스 초안" → Run workflow → sample 체크 → Issue가 생기는지 확인
 4. **인스타 준비**
    - 인스타 계정을 프로페셔널(크리에이터 또는 비즈니스)로 전환
