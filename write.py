@@ -57,7 +57,7 @@ def write(articles):
         raise ValueError("새 기사가 없어요")
     # shortcut: 무료 한도를 아끼려고 기사 25개·요약 150자로 자름, 유료로 바꾸면 늘려도 됨
     listing = "\n".join(f"- [{a['source']}] {a['title']} ({a['url']})\n  {a['summary'][:150]}" for a in articles[:25])
-    r = requests.post(API_URL, timeout=120,
+    r = requests.post(API_URL, timeout=300,
                       headers={"Authorization": f"Bearer {os.environ['GEMINI_API_KEY']}"},
                       json={"model": MODEL, "max_tokens": 3000,
                             "messages": [{"role": "user", "content": PROMPT + listing}]})
