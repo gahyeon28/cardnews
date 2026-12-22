@@ -1,0 +1,9 @@
+{
+  "handle": "@chip_and_code",
+  "mode": "dark",
+  "colors": {
+    "IT": "#3B82F6",
+    "AI": "#A855F7",
+    "반도체": "#10B981"
+  }
+}

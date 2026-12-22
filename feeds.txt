@@ -1,0 +1,7 @@
+# 수집할 RSS 주소 (한 줄에 하나, #은 주석)
+# 주의: 아래 주소는 아직 실제로 열어 확인하지 못했어요. 첫 실행 로그에서 "피드 실패"가 나오면 각 언론사 RSS 페이지에서 주소를 다시 확인하세요.
+https://www.thelec.kr/rss/allArticle.xml
+https://www.aitimes.com/rss/allArticle.xml
+https://rss.etnews.com/Section901.xml
+https://feeds.feedburner.com/zdkorea
+https://techcrunch.com/category/artificial-intelligence/feed/

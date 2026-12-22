@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>카드뉴스 편집기</title>
+<style>
+@font-face {
+  font-family: "Pretendard";
+  src: url("fonts/PretendardVariable.woff2") format("woff2-variations");
+  font-weight: 45 920;
+}
+
+/* ===== 카드 디자인 (렌더러와 공유) ===== */
+.card {
+  --accent: #10B981;
+  --bg: #0E1117; --fg: #F3F4F6; --muted: #9CA3AF; --line: #262B36;
+  width: 1080px; height: 1350px; box-sizing: border-box;
+  padding: 96px 90px 90px;
+  background: var(--bg); color: var(--fg);
+  font-family: "Pretendard", "Noto Sans CJK KR", "Noto Sans KR", sans-serif;
+  display: flex; flex-direction: column; position: relative; overflow: hidden;
+  letter-spacing: -0.02em; word-break: keep-all;
+}
+.card.light { --bg: #F7F7F5; --fg: #111827; --muted: #6B7280; --line: #E5E7EB; }
+.card b { color: var(--accent); font-weight: 800; }
+
+.c-top { display: flex; justify-content: space-between; align-items: center; font-size: 30px; color: var(--muted); font-weight: 600; }
+.c-tag { background: var(--accent); color: #fff; padding: 10px 26px; border-radius: 999px; font-weight: 800; }
+.c-main { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+.c-bottom { display: flex; align-items: center; gap: 28px; font-size: 28px; color: var(--muted); font-weight: 600; }
+.c-bar { flex: 1; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.c-bar i { display: block; height: 100%; background: var(--accent); }
+
+.c-label { font-size: 34px; font-weight: 800; color: var(--accent); margin-bottom: 36px; }
+.c-heading { font-size: 72px; font-weight: 800; line-height: 1.25; margin: 0 0 56px; }
+.c-body { font-size: 46px; line-height: 1.6; font-weight: 500; white-space: pre-line; }
+
+.cover .c-heading { font-size: 104px; line-height: 1.2; margin-bottom: 48px; }
+.cover .c-body { font-size: 44px; color: var(--muted); }
+.cover .c-deco { position: absolute; right: -40px; bottom: 30px; font-size: 300px; font-weight: 900; color: var(--accent); opacity: .08; white-space: nowrap; }
+
+.number .c-num { font-size: 240px; font-weight: 900; color: var(--accent); line-height: 1; margin: 0 0 56px; letter-spacing: -0.04em; }
+
+.list ol { list-style: none; padding: 0; margin: 0; counter-reset: n; }
+.list li { counter-increment: n; display: flex; gap: 32px; font-size: 46px; line-height: 1.5; font-weight: 600; padding: 34px 0; border-top: 2px solid var(--line); }
+.list li::before { content: counter(n, decimal-leading-zero); color: var(--accent); font-weight: 900; min-width: 70px; }
+
+.outro .c-cta { margin-top: 64px; padding: 34px 40px; border: 3px solid var(--accent); border-radius: 24px; font-size: 38px; font-weight: 700; }
+.outro .c-src { margin-top: 40px; font-size: 26px; color: var(--muted); }
+
+/* ===== 편집기 화면 ===== */
+body { margin: 0; font-family: "Pretendard", system-ui, sans-serif; background: #F3F4F6; color: #111827; }
+.app { display: grid; grid-template-columns: 420px 1fr; height: 100vh; }
+.panel { background: #fff; border-right: 1px solid #E5E7EB; overflow-y: auto; padding: 20px; }
+.panel h2 { font-size: 15px; margin: 24px 0 10px; color: #374151; }
+.panel h2:first-child { margin-top: 0; }
+label { display: block; font-size: 13px; color: #6B7280; margin: 10px 0 4px; }
+input, textarea, select { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid #D1D5DB; border-radius: 8px; }
+textarea { resize: vertical; min-height: 64px; }
+input[type=color] { padding: 2px; height: 36px; }
+.row { display: flex; gap: 8px; }
+.row > * { flex: 1; }
+button { font: inherit; font-size: 13px; padding: 8px 12px; border: 1px solid #D1D5DB; background: #fff; border-radius: 8px; cursor: pointer; }
+button:hover { background: #F9FAFB; }
+button.primary { background: #111827; color: #fff; border-color: #111827; }
+.card-form { border: 1px solid #E5E7EB; border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+.card-form .head { display: flex; gap: 6px; align-items: center; }
+.card-form .head strong { flex: 1; font-size: 14px; }
+.card-form .head button { padding: 4px 8px; }
+.hint { font-size: 12px; color: #9CA3AF; }
+.preview { overflow: auto; padding: 24px; display: flex; flex-wrap: wrap; gap: 20px; align-content: flex-start; }
+.thumb { width: 346px; height: 432px; flex: none; box-shadow: 0 4px 16px rgba(0,0,0,.12); border-radius: 6px; overflow: hidden; }
+.thumb .card { transform: scale(.3204); transform-origin: 0 0; }
+.toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #111827; color: #fff; padding: 10px 18px; border-radius: 8px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+.toast.on { opacity: 1; }
+dialog { border: none; border-radius: 12px; width: min(640px, 90vw); }
+dialog textarea { min-height: 320px; font-family: ui-monospace, monospace; font-size: 12px; }
+
+/* 렌더 모드: 편집 UI 없이 원본 크기 카드만 */
+body.render { background: none; }
+body.render .app { display: block; height: auto; }
+body.render .panel { display: none; }
+body.render .preview { padding: 0; gap: 0; display: block; }
+body.render .thumb { width: auto; height: auto; box-shadow: none; border-radius: 0; }
+body.render .thumb .card { transform: none; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="panel">
+    <div class="toolbar">
+      <button class="primary" id="copyPost">게시물 JSON 복사</button>
+      <button id="openImport">JSON 붙여넣기</button>
+      <button id="loadSample">샘플</button>
+    </div>
+    <p class="hint">본문에서 <code>**강조**</code>는 포인트 색, 줄바꿈은 그대로 반영돼요.</p>
+
+    <h2>테마</h2>
+    <div class="row">
+      <div><label for="handle">채널 아이디</label><input id="handle"></div>
+      <div><label for="mode">배경</label>
+        <select id="mode"><option value="dark">다크</option><option value="light">라이트</option></select></div>
+    </div>
+    <div class="row">
+      <div><label for="cIT">IT 색</label><input type="color" id="cIT"></div>
+      <div><label for="cAI">AI 색</label><input type="color" id="cAI"></div>
+      <div><label for="cSemi">반도체 색</label><input type="color" id="cSemi"></div>
+    </div>
+    <div class="toolbar" style="margin-top:10px"><button id="copyTheme">테마 JSON 복사 (theme.json)</button></div>
+
+    <h2>게시물</h2>
+    <div class="row">
+      <div><label for="category">카테고리</label>
+        <select id="category"><option>IT</option><option>AI</option><option>반도체</option></select></div>
+      <div><label for="date">날짜</label><input id="date" type="date"></div>
+    </div>
+
+    <h2>카드</h2>
+    <div id="cardForms"></div>
+    <button id="addCard">+ 카드 추가</button>
+
+    <h2>캡션</h2>
+    <label for="caption">본문</label><textarea id="caption" rows="4"></textarea>
+    <label for="hashtags">해시태그 (쉼표로 구분, # 없이)</label><input id="hashtags">
+    <label for="sources">출처 (한 줄에 하나: 매체명 | 링크)</label><textarea id="sources" rows="3"></textarea>
+  </div>
+  <div class="preview" id="preview" aria-label="카드 미리보기"></div>
+</div>
+
+<dialog id="importDlg">
+  <label for="importText">post.json 내용을 붙여넣으세요</label>
+  <textarea id="importText"></textarea>
+  <p id="importErr" class="hint" style="color:#DC2626"></p>
+  <div class="toolbar"><button class="primary" id="doImport">불러오기</button><button id="closeImport">닫기</button></div>
+</dialog>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+const SAMPLE = {
+  date: "2026-11-07", category: "반도체",
+  cards: [
+    {type: "cover", heading: "HBM이 뭐길래\n**반도체 판도**가 바뀔까?", body: "AI 시대 메모리의 주인공, 3분 정리"},
+    {type: "text", heading: "한 줄 요약", body: "HBM은 D램을 **여러 층으로 쌓아** 데이터 통로를 크게 넓힌 메모리예요.\nAI 칩이 한 번에 처리해야 하는 데이터가 많아지면서 수요가 급증했어요."},
+    {type: "number", heading: "핵심 숫자", number: "12단", body: "현재 주력 제품은 D램 칩 **12개를 수직으로** 쌓은 구조예요.\n층을 더 쌓을수록 용량과 속도가 함께 올라가요."},
+    {type: "list", heading: "왜 중요할까?", items: ["AI 가속기 성능을 **메모리 속도**가 좌우", "쌓고 연결하는 **패키징 기술**이 경쟁력", "국내 기업이 앞서 있는 분야라 **채용 수요**도 증가"]},
+    {type: "outro", heading: "앞으로 볼 것", body: "차세대 HBM에서 **누가 먼저 양산**에 성공하는지,\n그리고 패키징 공정 인력 채용이 얼마나 늘어나는지 지켜보세요."}
+  ],
+  caption: "AI 반도체 뉴스마다 나오는 HBM, 한 번에 정리했어요.\n저장해두고 다시 보세요!",
+  hashtags: ["반도체", "HBM", "AI반도체", "IT뉴스", "카드뉴스"],
+  sources: [{name: "예시 데이터", url: ""}]
+};
+const DEFAULT_THEME = {handle: "@chip_and_code", mode: "dark", colors: {"IT": "#3B82F6", "AI": "#A855F7", "반도체": "#10B981"}};
+const TYPES = {cover: "표지", text: "본문", number: "숫자 강조", list: "목록", outro: "마무리"};
+
+let post, theme;
+const $ = id => document.getElementById(id);
+const clone = o => JSON.parse(JSON.stringify(o));
+
+// 텍스트를 이스케이프한 뒤 **강조**만 허용
+function rich(s) {
+  const esc = String(s || "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+  return esc.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\n/g, "<br>");
+}
+
+function cardHTML(c, i, n) {
+  const p = post, t = theme;
+  let main;
+  if (c.type === "cover") {
+    main = `<div class="c-label">${rich(p.date.replaceAll("-", "."))}</div>
+      <h1 class="c-heading">${rich(c.heading)}</h1><div class="c-body">${rich(c.body)}</div>
+      <div class="c-deco" aria-hidden="true">${rich(p.category)}</div>`;
+  } else if (c.type === "number") {
+    main = `<div class="c-label">${rich(c.heading)}</div><div class="c-num">${rich(c.number)}</div><div class="c-body">${rich(c.body)}</div>`;
+  } else if (c.type === "list") {
+    main = `<h2 class="c-heading">${rich(c.heading)}</h2><ol>${(c.items || []).map(x => `<li><span>${rich(x)}</span></li>`).join("")}</ol>`;
+  } else if (c.type === "outro") {
+    const src = (p.sources || []).map(s => s.name).filter(Boolean).join(", ");
+    main = `<h2 class="c-heading">${rich(c.heading)}</h2><div class="c-body">${rich(c.body)}</div>
+      <div class="c-cta">저장해두고 다시 보기 · 팔로우하면 매일 정리해 드려요</div>
+      ${src ? `<div class="c-src">출처: ${rich(src)}</div>` : ""}`;
+  } else {
+    main = `<div class="c-label">${String(i).padStart(2, "0")}</div><h2 class="c-heading">${rich(c.heading)}</h2><div class="c-body">${rich(c.body)}</div>`;
+  }
+  return `<div class="card ${c.type} ${t.mode === "light" ? "light" : ""}" style="--accent:${t.colors[p.category] || "#10B981"}">
+    <div class="c-top"><span>${rich(t.handle)}</span><span class="c-tag">${rich(p.category)}</span></div>
+    <div class="c-main">${main}</div>
+    <div class="c-bottom"><div class="c-bar"><i style="width:${(i + 1) / n * 100}%"></i></div><span>${i + 1} / ${n}</span></div>
+  </div>`;
+}
+
+function renderPreview() {
+  const n = post.cards.length;
+  $("preview").innerHTML = post.cards.map((c, i) => `<div class="thumb">${cardHTML(c, i, n)}</div>`).join("");
+  try { localStorage.setItem("cardnews-draft", JSON.stringify({post, theme})); } catch (e) {}
+}
+
+function renderForms() {
+  $("cardForms").innerHTML = post.cards.map((c, i) => `
+    <div class="card-form" data-i="${i}">
+      <div class="head"><strong>${i + 1}. ${TYPES[c.type] || c.type}</strong>
+        <button data-act="up" aria-label="위로">↑</button><button data-act="down" aria-label="아래로">↓</button><button data-act="del" aria-label="삭제">✕</button></div>
+      <label>종류</label><select data-k="type">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}" ${k === c.type ? "selected" : ""}>${v}</option>`).join("")}</select>
+      <label>${c.type === "cover" ? "제목" : c.type === "number" ? "라벨" : "소제목"}</label><textarea data-k="heading" rows="2"></textarea>
+      ${c.type === "number" ? `<label>큰 숫자</label><input data-k="number">` : ""}
+      ${c.type === "list" ? `<label>항목 (한 줄에 하나)</label><textarea data-k="items" rows="4"></textarea>` : `<label>${c.type === "cover" ? "부제" : "본문"}</label><textarea data-k="body" rows="4"></textarea>`}
+    </div>`).join("");
+  // 값은 innerHTML이 아니라 .value로 넣어야 특수문자가 안전함
+  document.querySelectorAll(".card-form").forEach(f => {
+    const c = post.cards[f.dataset.i];
+    f.querySelectorAll("[data-k]").forEach(el => {
+      if (el.dataset.k === "type") return;
+      el.value = el.dataset.k === "items" ? (c.items || []).join("\n") : (c[el.dataset.k] || "");
+    });
+  });
+}
+
+function fillAll() {
+  $("handle").value = theme.handle; $("mode").value = theme.mode;
+  $("cIT").value = theme.colors.IT; $("cAI").value = theme.colors.AI; $("cSemi").value = theme.colors["반도체"];
+  $("category").value = post.category; $("date").value = post.date;
+  $("caption").value = post.caption || "";
+  $("hashtags").value = (post.hashtags || []).join(", ");
+  $("sources").value = (post.sources || []).map(s => s.url ? `${s.name} | ${s.url}` : s.name).join("\n");
+  renderForms(); renderPreview();
+}
+
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("on"); setTimeout(() => t.classList.remove("on"), 1800); }
+async function copy(text, msg) {
+  try { await navigator.clipboard.writeText(text); toast(msg); }
+  catch (e) { $("importText").value = text; $("importErr").textContent = "자동 복사가 막혀 있어요. 아래 내용을 직접 복사하세요."; $("importDlg").showModal(); }
+}
+
+function setup() {
+  $("cardForms").addEventListener("input", e => {
+    const f = e.target.closest(".card-form"), k = e.target.dataset.k;
+    if (!f || !k) return;
+    const c = post.cards[f.dataset.i];
+    if (k === "items") c.items = e.target.value.split("\n").filter(s => s.trim());
+    else c[k] = e.target.value;
+    if (k === "type") renderForms();
+    renderPreview();
+  });
+  $("cardForms").addEventListener("click", e => {
+    const act = e.target.dataset.act; if (!act) return;
+    const i = +e.target.closest(".card-form").dataset.i, cs = post.cards;
+    if (act === "del") cs.splice(i, 1);
+    if (act === "up" && i > 0) [cs[i - 1], cs[i]] = [cs[i], cs[i - 1]];
+    if (act === "down" && i < cs.length - 1) [cs[i + 1], cs[i]] = [cs[i], cs[i + 1]];
+    renderForms(); renderPreview();
+  });
+  $("addCard").onclick = () => { post.cards.push({type: "text", heading: "소제목", body: "본문"}); renderForms(); renderPreview(); };
+  const bind = (id, fn) => $(id).addEventListener("input", () => { fn($(id).value); renderPreview(); });
+  bind("handle", v => theme.handle = v);
+  bind("mode", v => theme.mode = v);
+  bind("cIT", v => theme.colors.IT = v);
+  bind("cAI", v => theme.colors.AI = v);
+  bind("cSemi", v => theme.colors["반도체"] = v);
+  bind("category", v => post.category = v);
+  bind("date", v => post.date = v);
+  bind("caption", v => post.caption = v);
+  bind("hashtags", v => post.hashtags = v.split(",").map(s => s.trim().replace(/^#/, "")).filter(Boolean));
+  bind("sources", v => post.sources = v.split("\n").filter(s => s.trim()).map(l => { const [name, url = ""] = l.split("|").map(s => s.trim()); return {name, url}; }));
+  $("copyPost").onclick = () => copy(JSON.stringify(post, null, 2), "게시물 JSON을 복사했어요");
+  $("copyTheme").onclick = () => copy(JSON.stringify(theme, null, 2), "theme.json 내용을 복사했어요");
+  $("loadSample").onclick = () => { post = clone(SAMPLE); fillAll(); };
+  $("openImport").onclick = () => { $("importText").value = ""; $("importErr").textContent = ""; $("importDlg").showModal(); };
+  $("closeImport").onclick = () => $("importDlg").close();
+  $("doImport").onclick = () => {
+    try {
+      const p = JSON.parse($("importText").value);
+      if (!Array.isArray(p.cards)) throw new Error("cards 배열이 없어요");
+      post = {...clone(SAMPLE), ...p}; fillAll(); $("importDlg").close();
+    } catch (e) { $("importErr").textContent = "JSON을 읽지 못했어요: " + e.message; }
+  };
+}
+
+// 렌더러(render.py)가 호출: 편집 UI 없이 원본 크기로 그림
+window.show = (p, t) => { post = p; theme = t; renderPreview(); return document.fonts.ready.then(() => post.cards.length); };
+
+if (location.hash === "#render") {
+  document.body.classList.add("render");
+} else {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem("cardnews-draft")); } catch (e) {}
+  post = saved?.post || clone(SAMPLE); theme = saved?.theme || clone(DEFAULT_THEME);
+  setup(); fillAll();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,80 @@
+import json
+import sys
+import time
+from email.utils import formatdate
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).parent.parent
+sys.path.insert(0, str(ROOT))
+
+from collect import collect  # noqa: E402
+from make_post import issue_body  # noqa: E402
+from publish import parse_issue  # noqa: E402
+from write import parse  # noqa: E402
+
+SAMPLE = json.loads((ROOT / "sample_post.json").read_text(encoding="utf-8"))
+
+
+def test_issue_roundtrip_keeps_edited_caption():
+    body = issue_body(SAMPLE, "posts/2026-11-07", "me/repo")
+    assert "raw.githubusercontent.com/me/repo/main/posts/2026-11-07/5.jpg" in body
+    body = body.replace(SAMPLE["caption"], "고친 캡션")
+    post_dir, caption = parse_issue(body)
+    assert post_dir == "posts/2026-11-07"
+    assert caption.startswith("고친 캡션") and "#HBM" in caption
+
+
+def test_issue_rejects_bad_path_and_missing_markers():
+    with pytest.raises(ValueError):
+        parse_issue("<!-- post: ../secret -->\n<!-- caption -->x<!-- /caption -->")
+    with pytest.raises(ValueError):
+        parse_issue("캡션 표시를 지운 본문")
+
+
+def test_parse_ai_output():
+    text = "설명...\n" + json.dumps(SAMPLE, ensure_ascii=False)
+    assert parse(text)["category"] == "반도체"
+    with pytest.raises(ValueError):
+        parse(json.dumps({**SAMPLE, "category": "경제"}))
+    with pytest.raises(ValueError):
+        parse(json.dumps({**SAMPLE, "cards": SAMPLE["cards"] * 3}))  # 15장 > 10장
+
+
+def test_collect_filters_old_items(tmp_path):
+    def item(title, ago_h):
+        return f"<item><title>{title}</title><link>https://ex.com/{title}</link><description>&lt;p&gt;본문&lt;/p&gt;</description><pubDate>{formatdate(time.time() - ago_h * 3600)}</pubDate></item>"
+    rss = tmp_path / "feed.xml"
+    rss.write_text(f"<rss version='2.0'><channel><title>테스트</title>{item('new', 1)}{item('old', 100)}</channel></rss>", encoding="utf-8")
+    feeds = tmp_path / "feeds.txt"
+    feeds.write_text(f"# 주석\n{rss}\n", encoding="utf-8")
+    arts = collect(feeds_file=feeds)
+    assert [a["title"] for a in arts] == ["new"]
+    assert arts[0]["summary"] == "본문" and arts[0]["source"] == "테스트"
+
+
+def test_publish_calls_api_in_order(monkeypatch):
+    import publish
+    calls = []
+
+    def fake_call(method, path, **params):
+        calls.append((method, path, params))
+        return {"status_code": "FINISHED"} if method == "GET" else {"id": f"id{len(calls)}"}
+
+    monkeypatch.setattr(publish, "call", fake_call)
+    monkeypatch.setenv("GITHUB_REPOSITORY", "me/repo")
+    monkeypatch.setenv("IG_USER_ID", "42")
+    monkeypatch.setattr(publish, "ROOT", ROOT)
+    body = issue_body(SAMPLE, "posts/sample-test", "me/repo")
+    (ROOT / "posts/sample-test").mkdir(parents=True, exist_ok=True)
+    (ROOT / "posts/sample-test/post.json").write_text(json.dumps(SAMPLE, ensure_ascii=False), encoding="utf-8")
+    try:
+        publish.publish(body)
+    finally:
+        import shutil
+        shutil.rmtree(ROOT / "posts/sample-test")
+    posts = [c for c in calls if c[0] == "POST"]
+    assert len(posts) == 5 + 2  # 이미지 5장 + 캐러셀 + 게시
+    assert posts[5][2]["media_type"] == "CAROUSEL" and posts[5][2]["caption"].startswith("AI 반도체")
+    assert posts[-1][1] == "42/media_publish"
