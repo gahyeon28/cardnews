@@ -11,7 +11,7 @@ from pathlib import Path
 import requests
 
 ROOT = Path(__file__).parent
-API = "https://graph.instagram.com/" + os.environ.get("IG_API_VERSION", "v26.0")
+API = "https://graph.facebook.com/" + os.environ.get("IG_API_VERSION", "v26.0")
 
 
 def parse_issue(body):
