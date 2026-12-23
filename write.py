@@ -1,4 +1,5 @@
-"""기사 목록 → AI가 가장 중요한 이슈 하나를 골라 카드뉴스 post.json 초안 작성."""
+"""기사 목록 → (1) AI가 오늘의 이슈를 고르고 → (2) 그 기사 본문을 읽고 카드뉴스 post.json 초안 작성."""
+import html
 import json
 import os
 import re
@@ -6,32 +7,72 @@ import time
 
 import requests
 
-# Gemini API 무료 등급 (OpenAI 호환 주소). 하루 1회면 무료 한도 안
+# Gemini API 무료 등급 (OpenAI 호환 주소). 하루 2회 호출이면 무료 한도 안
 API_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 MODEL = os.environ.get("MODEL") or "gemini-flash-latest"
 FALLBACK_MODEL = "gemini-flash-lite-latest"  # 기본 모델이 붐비면 가벼운 모델로
 RETRY_WAITS = [30, 90]  # 서버 혼잡(429·5xx)·시간 초과 때 기다렸다 다시 시도 (초)
 CATEGORIES = {"IT", "AI", "반도체"}
 TYPES = {"cover", "text", "number", "list", "outro"}
+BODY_LIMIT = 90
+HYPE_WORDS = ["역대급", "초강수", "충격", "무서운", "대박", "역사적", "만장일치"]
 
-PROMPT = """너는 IT·AI·반도체 뉴스를 대학생과 취준생이 알기 쉽게 정리하는 인스타그램 카드뉴스 에디터야.
-아래 기사 목록에서 오늘 가장 중요하고 파급력 있는 이슈 하나를 골라 카드뉴스를 만들어.
-같은 이슈를 다룬 기사가 여러 개면 함께 참고해.
+PICK_PROMPT = """너는 IT·AI·반도체 뉴스 에디터야. 아래는 최근 36시간 안에 나온 기사 목록이야 (번호, 게시 시각, 매체, 제목, 요약).
+대학생·취준생에게 오늘 가장 중요한 이슈 하나를 골라.
 
-규칙:
-- 기사 문장을 그대로 옮기지 말고 반드시 네 말로 다시 써. 직접 인용 금지.
-- 기사에 없는 숫자나 사실을 지어내지 마. 확실하지 않으면 빼.
-- 말투는 친근한 해요체. 전문용어는 처음 나올 때 쉽게 풀어줘.
-- 강조할 단어는 **이렇게** 감싸. 카드 하나에 강조는 1~2개만.
-- 카드 5~7장. 첫 장은 cover, 마지막 장은 outro.
-- 카드 종류: cover(heading=제목 2~3줄, body=부제), text(heading, body), number(heading=라벨, number=짧은 숫자, body), list(heading, items 3개), outro(heading, body=앞으로 볼 점)
-- 한 카드 본문은 90자 이내. 제목은 줄당 10자 안팎으로 \\n으로 줄바꿈.
-- 마지막 전 카드 하나는 "취준생이라면" 관점(관련 직무, 채용, 공부할 것)을 담아.
+고르는 기준 (위에서부터 중요):
+1. 가장 최근 소식일 것. 같은 이슈라도 가장 새로운 진행 상황(예: 상원 통과 → 하원 통과)을 다룬 기사를 골라.
+2. 산업·채용에 영향이 큰 것 (규제, 대형 투자, 신기술 양산, 대기업 실적·전략).
+3. 홍보성 보도자료, 행사 안내, 인사 소식, 주가 단순 등락은 제외.
 
-JSON만 출력해:
-{"category": "IT"|"AI"|"반도체", "cards": [...], "caption": "2~3줄 캡션", "hashtags": ["5~10개, # 없이"], "sources": [{"name": "매체명", "url": "기사 주소"}]}
+그 이슈를 다룬 기사 번호를 1~3개 골라 (가장 정확하고 자세해 보이는 것 먼저).
+JSON만 출력해: {"pick": [번호, ...], "reason": "한 줄 이유"}
 
 기사 목록:
+"""
+
+WRITE_PROMPT = """너는 IT·AI·반도체 뉴스를 대학생과 취준생이 알기 쉽게 정리하는 인스타그램 카드뉴스 에디터야.
+아래 기사 본문만 근거로 카드뉴스를 만들어.
+
+[사실 규칙 — 가장 중요]
+- 기사 본문에 적힌 사실만 써. 본문에 없는 숫자·표결 결과·날짜·인물 발언·전망은 쓰지 마.
+- 진행 단계를 정확히 써. "통과 예정"과 "통과", "상원"과 "하원", "발의"와 "가결"을 섞지 마. 기사 시점에서 확정되지 않은 건 "~할 예정이에요"로 써.
+- 기사가 다른 기관·매체를 인용하면 그대로 그 출처를 밝혀 (예: "블룸버그에 따르면").
+- 기사 문장을 그대로 옮기지 말고 네 말로 다시 써. 직접 인용 금지.
+- 과장 표현 금지: 역대급, 초강수, 충격, 무서운, 역사적 같은 말은 기사에 그대로 있을 때만.
+
+[문장 규칙]
+- 모든 문장은 해요체(~해요, ~이에요, ~예요)로 끝내. "~합니다/~입니다/~니다" 금지.
+- 한 문장은 짧게(40자 안팎). 한 카드 본문은 90자 이내, 2~3문장.
+- 전문용어는 처음 나올 때 괄호로 쉽게 풀어줘. 예: "수출통제(특정 나라에 물건을 못 팔게 막는 규제)".
+- 강조할 단어는 **이렇게** 감싸. 카드 하나에 1~2개만.
+- 제목은 줄당 10자 안팎으로 \\n으로 줄바꿈. 물음표 낚시 제목보다 핵심 사실을 담아.
+
+[카드 구성: 5~7장]
+- 1장 cover: heading=제목 2~3줄, body=부제 한 줄
+- 2장 text: "무슨 일이에요?" — 누가, 무엇을, 언제 했는지
+- 3장 text 또는 number: "왜 중요해요?" — 배경과 의미
+  · number 카드는 기사에 단위가 있는 구체적 수치(예: 25%, 12단, 3나노, 50조 원)가 있을 때만 써. 그런 수치가 없으면 text 카드로.
+- 4장 list: 영향이나 핵심 포인트 3개 (각 20자 이내, 기사에 근거가 있는 것만)
+- 5장 text: heading "취준생이라면" — 이 이슈와 관련된 직무, 공부할 키워드 1~2개. 일반론("역량이 중요해요")보다 구체적으로.
+- 마지막 outro: heading "앞으로 볼 점" — 기사에 나온 다음 일정이나 남은 쟁점
+
+[좋은 예시]
+{"type": "text", "heading": "무슨 일이에요?", "body": "미국 상원이 중국으로 가는 **AI 반도체** 수출을 막는 법안을 통과시켰어요. 이제 하원 표결이 남았어요."}
+[나쁜 예시와 이유]
+{"type": "number", "heading": "남은 관문", "number": "1", "body": "..."}  ← 의미 없는 숫자
+"해외 영업 직무에 직접적이에요"  ← 어색한 문장. "해외 영업 직무에 직접 영향을 줘요"처럼
+
+[출력] JSON만:
+{"category": "IT"|"AI"|"반도체",
+ "cards": [...],
+ "caption": "2~3줄. 첫 줄은 핵심 사실 한 문장, 마지막 줄은 저장·팔로우 권유",
+ "hashtags": ["5~10개, # 없이"],
+ "sources": [{"name": "매체명", "url": "기사 주소"}],
+ "checks": [{"claim": "카드에 쓴 사실 하나", "evidence": "그 근거가 되는 기사 본문 내용 요약"}]}
+checks에는 카드에 쓴 숫자·날짜·표결·인물 관련 사실을 빠짐없이 넣어. 사람이 원문과 대조할 목록이야.
+
+기사:
 """
 
 
@@ -50,17 +91,74 @@ def parse(text):
         raise ValueError("알 수 없는 카드 종류")
     if not post.get("sources"):
         raise ValueError("출처 없음")
+    for c in cards:
+        # 단위 없는 한 자리 숫자("1")나 숫자 없는 값은 숫자 카드로 쓸 가치가 없어 본문 카드로 바꿈
+        num = str(c.get("number", ""))
+        if c["type"] == "number" and (not re.search(r"\d", num) or re.fullmatch(r"\d", num.strip())):
+            c["type"] = "text"
+            c.pop("number", None)
     post.setdefault("caption", "")
     post.setdefault("hashtags", [])
+    post["checks"] = [x for x in post.get("checks", []) if isinstance(x, dict) and x.get("claim")]
+    post["warnings"] = lint(post)
     return post
+
+
+def lint(post):
+    """사람이 Issue에서 볼 자동 점검 결과. 막지는 않고 알려만 줌."""
+    warns = []
+    for i, c in enumerate(post["cards"], 1):
+        text = " ".join([c.get("heading", ""), c.get("body", "")] + c.get("items", []))
+        if len(c.get("body", "")) > BODY_LIMIT:
+            warns.append(f"{i}번 카드 본문이 {len(c['body'])}자예요 ({BODY_LIMIT}자 이하 권장)")
+        if re.search(r"니다[.!?]?(\s|$)", text):
+            warns.append(f"{i}번 카드에 '~니다' 말투가 섞였어요")
+        for w in HYPE_WORDS:
+            if w in text:
+                warns.append(f"{i}번 카드에 '{w}' 표현이 있어요. 원문에 있는 말인지 확인하세요")
+    if not post["checks"]:
+        warns.append("AI가 근거 목록(checks)을 주지 않았어요. 사실 확인을 꼼꼼히 하세요")
+    return warns
+
+
+def article_text(url, limit=4000):
+    """기사 페이지에서 본문 글자만 대충 뽑음. 실패하면 빈 문자열."""
+    try:
+        r = requests.get(url, timeout=20, headers={"User-Agent": "Mozilla/5.0 (cardnews bot)"})
+        r.raise_for_status()
+    except requests.RequestException as e:
+        print(f"본문 가져오기 실패: {url} ({e})")
+        return ""
+    r.encoding = r.apparent_encoding or r.encoding
+    page = re.sub(r"(?is)<(script|style|nav|header|footer|aside)\b.*?</\1>", " ", r.text)
+    # shortcut: 사이트별 본문 영역을 고르지 않고 문단(<p>)만 모음, 메뉴 글자가 섞이면 사이트별 선택자 추가
+    paras = [html.unescape(re.sub(r"<[^>]+>", "", p)).strip() for p in re.findall(r"(?is)<p\b[^>]*>(.*?)</p>", page)]
+    return "\n".join(p for p in paras if len(p) > 30)[:limit]
+
+
+def pick(articles):
+    listing = "\n".join(f"{i}. ({a.get('published', '')}) [{a['source']}] {a['title']}\n   {a['summary'][:200]}"
+                        for i, a in enumerate(articles))
+    try:
+        idx = [int(i) for i in json.loads(re.search(r"\{.*\}", ask(PICK_PROMPT + listing), re.S).group())["pick"]]
+        chosen = [articles[i] for i in idx if 0 <= i < len(articles)][:3]
+    except (AttributeError, ValueError, KeyError, TypeError):
+        chosen = []
+    return chosen or articles[:1]  # 고르기에 실패하면 가장 앞 기사로
 
 
 def write(articles):
     if not articles:
         raise ValueError("새 기사가 없어요")
-    # shortcut: 무료 한도를 아끼려고 기사 25개·요약 150자로 자름, 유료로 바꾸면 늘려도 됨
-    listing = "\n".join(f"- [{a['source']}] {a['title']} ({a['url']})\n  {a['summary'][:150]}" for a in articles[:25])
-    return parse(ask(PROMPT + listing))
+    # 최신 기사부터 최대 40개만 후보로 (무료 한도 아끼기)
+    articles = sorted(articles, key=lambda a: a.get("published", ""), reverse=True)[:40]
+    chosen = pick(articles)
+    print("고른 기사:", [a["title"] for a in chosen])
+    material = "\n\n".join(
+        f"[{a['source']}] {a['title']} ({a['url']})\n게시: {a.get('published', '')}\n"
+        f"{article_text(a['url']) or '(본문을 못 가져와 요약만 있음) ' + a['summary']}"
+        for a in chosen)
+    return parse(ask(WRITE_PROMPT + material))
 
 
 def ask(prompt):

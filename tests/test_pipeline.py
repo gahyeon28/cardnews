@@ -80,21 +80,49 @@ def test_publish_calls_api_in_order(monkeypatch):
     assert posts[-1][1] == "42/media_publish"
 
 
-def test_write_calls_ai_api(monkeypatch):
+def _ai_reply(content):
+    class R:
+        status_code = 200
+        text = ""
+        def json(self):
+            return {"choices": [{"message": {"content": content}}]}
+    return R()
+
+
+def test_write_picks_then_reads_article(monkeypatch):
     import write as w
 
-    class Resp:
-        ok, status_code = True, 200
-        def json(self):
-            return {"choices": [{"message": {"content": json.dumps(SAMPLE, ensure_ascii=False)}}]}
+    page = "<html><nav><p>메뉴 메뉴 메뉴 메뉴 메뉴 메뉴 메뉴 메뉴 메뉴 메뉴 메뉴</p></nav>" \
+           "<p>미국 하원이 반도체 수출통제 법안을 찬성 다수로 가결했다고 블룸버그가 전했다.</p><p>짧음</p></html>"
 
-    sent = {}
+    class Page:
+        text, encoding, apparent_encoding = page, "utf-8", "utf-8"
+        def raise_for_status(self):
+            pass
+
+    prompts = []
+    replies = [_ai_reply('{"pick": [1], "reason": "최신"}'), _ai_reply(json.dumps(SAMPLE, ensure_ascii=False))]
     monkeypatch.setenv("GEMINI_API_KEY", "t")
-    monkeypatch.setattr(w.requests, "post", lambda url, **kw: sent.update(url=url, **kw) or Resp())
-    post = w.write([{"source": "s", "title": "t", "url": "u", "summary": "x" * 500}] * 40)
+    monkeypatch.setattr(w.requests, "get", lambda url, **kw: Page())
+    monkeypatch.setattr(w.requests, "post", lambda url, **kw: prompts.append(kw["json"]["messages"][0]["content"]) or replies.pop(0))
+    arts = [{"source": "s", "title": f"기사{i}", "url": f"u{i}", "summary": "요약", "published": f"2026-12-22 0{i}:00"} for i in range(3)]
+    post = w.write(arts)
     assert post["category"] == "반도체"
-    assert sent["headers"]["Authorization"] == "Bearer t"
-    assert sent["json"]["messages"][0]["content"].count("- [s]") == 25
+    assert "0. (2026-12-22 02:00)" in prompts[0]           # 최신 기사가 맨 앞
+    assert "기사1" in prompts[1] and "가결했다" in prompts[1]  # 고른 기사의 본문으로 작성
+    assert "메뉴" not in prompts[1]                         # nav 영역은 빠짐
+
+
+def test_parse_fixes_number_card_and_lints():
+    import write as w
+    bad = json.loads(json.dumps(SAMPLE))
+    bad["cards"][2]["number"] = "1"
+    bad["cards"][1]["body"] = "역대급 규제가 통과되었습니다."
+    post = w.parse(json.dumps(bad, ensure_ascii=False))
+    assert post["cards"][2]["type"] == "text" and "number" not in post["cards"][2]
+    assert any("니다" in x for x in post["warnings"]) and any("역대급" in x for x in post["warnings"])
+    assert any("checks" in x for x in post["warnings"])
+    assert "자동 점검" in issue_body(post, "posts/x", "me/repo")
 
 
 def test_write_reports_non_json_response(monkeypatch):
@@ -108,7 +136,7 @@ def test_write_reports_non_json_response(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "t")
     monkeypatch.setattr(w.requests, "post", lambda url, **kw: Bad())
     with pytest.raises(RuntimeError, match="<html>login"):
-        w.write([{"source": "s", "title": "t", "url": "u", "summary": "x"}])
+        w.ask("질문")
 
 
 def test_write_retries_then_falls_back(monkeypatch):
@@ -126,5 +154,5 @@ def test_write_retries_then_falls_back(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "t")
     monkeypatch.setattr(w.time, "sleep", lambda s: None)
     monkeypatch.setattr(w.requests, "post", lambda url, **kw: models.append(kw["json"]["model"]) or replies.pop(0))
-    assert w.write([{"source": "s", "title": "t", "url": "u", "summary": "x"}])["category"] == "반도체"
+    assert w.parse(w.ask("질문"))["category"] == "반도체"
     assert models == [w.MODEL] * 3 + [w.FALLBACK_MODEL]

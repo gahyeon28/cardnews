@@ -20,6 +20,8 @@ def issue_body(post, post_dir, repo, branch="main"):
                      for i in range(1, len(post["cards"]) + 1))
     tags = " ".join("#" + t for t in post["hashtags"])
     src = "\n".join(f"- {s['name']} {s.get('url', '')}" for s in post["sources"])
+    checks = "\n".join(f"- [ ] {c['claim']}  \n  ↳ 근거: {c.get('evidence', '')}" for c in post.get("checks", [])) or "- (없음)"
+    warns = "\n".join(f"- ⚠️ {w}" for w in post.get("warnings", [])) or "- 문제 없음"
     return f"""<!-- post: {post_dir} -->
 ## 미리보기
 {imgs}
@@ -31,7 +33,13 @@ def issue_body(post, post_dir, repo, branch="main"):
 {tags}
 <!-- /caption -->
 
-## 출처 (사실 확인용)
+## 사실 확인 목록 (출처 기사와 대조하고 체크하세요)
+{checks}
+
+## 자동 점검
+{warns}
+
+## 출처
 {src}
 
 ---

@@ -36,8 +36,9 @@ def collect(hours=36, feeds_file=ROOT / "feeds.txt"):
             t = e.get("published_parsed") or e.get("updated_parsed")
             if not t or calendar.timegm(t) < since or e.get("link") in seen:
                 continue
+            published = time.strftime("%Y-%m-%d %H:%M", time.gmtime(calendar.timegm(t) + 9 * 3600))  # 한국 시간
             articles.append({"title": e.get("title", ""), "url": e.get("link", ""), "source": source,
-                             "summary": clean(e.get("summary"))})
+                             "summary": clean(e.get("summary")), "published": published})
             seen.add(e.get("link"))
     print(f"기사 {len(articles)}개 수집")
     return articles
