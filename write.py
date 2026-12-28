@@ -92,6 +92,12 @@ def parse(text):
     if not post.get("sources"):
         raise ValueError("출처 없음")
     for c in cards:
+        # AI가 본문을 문장 목록으로 주는 경우가 있어 글자로 맞춤 (12/24·25 실패 원인)
+        for k in ("heading", "body", "number"):
+            if isinstance(c.get(k), list):
+                c[k] = "\n".join(map(str, c[k]))
+        if "items" in c and not isinstance(c["items"], list):
+            c["items"] = [str(c["items"])]
         # 단위 없는 한 자리 숫자("1")나 숫자 없는 값은 숫자 카드로 쓸 가치가 없어 본문 카드로 바꿈
         num = str(c.get("number", ""))
         if c["type"] == "number" and (not re.search(r"\d", num) or re.fullmatch(r"\d", num.strip())):

@@ -156,3 +156,11 @@ def test_write_retries_then_falls_back(monkeypatch):
     monkeypatch.setattr(w.requests, "post", lambda url, **kw: models.append(kw["json"]["model"]) or replies.pop(0))
     assert w.parse(w.ask("질문"))["category"] == "반도체"
     assert models == [w.MODEL] * 3 + [w.FALLBACK_MODEL]
+
+
+def test_parse_accepts_body_as_list():
+    import write as w
+    bad = json.loads(json.dumps(SAMPLE))
+    bad["cards"][1]["body"] = ["첫 문장이에요.", "둘째 문장이에요."]
+    post = w.parse(json.dumps(bad, ensure_ascii=False))
+    assert post["cards"][1]["body"] == "첫 문장이에요.\n둘째 문장이에요."
