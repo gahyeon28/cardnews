@@ -22,8 +22,13 @@ def parse_issue(body):
     if not re.fullmatch(r"posts/[\w-]+", post_dir.group(1)):  # Issue 본문은 수정 가능하니 경로 검사
         raise ValueError("잘못된 post 경로")
     caption = caption.group(1).replace("\r\n", "\n")
-    if len(caption) > 2200 or caption.count("#") > 30:  # 인스타 캡션 한도
-        raise ValueError("캡션이 2200자 또는 해시태그 30개를 넘어요")
+    # 인스타는 해시태그 5개까지: 예전 초안처럼 더 많으면 6번째부터 뺌
+    tags = re.findall(r"#\S+", caption)
+    for t in tags[5:]:
+        caption = caption.replace(t, "", 1)
+    caption = re.sub(r"[ \t]+\n", "\n", re.sub(r"[ \t]{2,}", " ", caption)).strip()
+    if len(caption) > 2200:  # 인스타 캡션 한도
+        raise ValueError("캡션이 2200자를 넘어요")
     return post_dir.group(1), caption
 
 

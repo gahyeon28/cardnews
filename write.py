@@ -67,7 +67,7 @@ WRITE_PROMPT = """너는 IT·AI·반도체 뉴스를 대학생과 취준생이 �
 {"category": "IT"|"AI"|"반도체",
  "cards": [...],
  "caption": "2~3줄. 첫 줄은 핵심 사실 한 문장, 마지막 줄은 저장·팔로우 권유",
- "hashtags": ["5~10개, # 없이"],
+ "hashtags": ["주제를 정확히 나타내는 4개, # 없이"],
  "sources": [{"name": "매체명", "url": "기사 주소"}],
  "checks": [{"claim": "카드에 쓴 사실 하나", "evidence": "그 근거가 되는 기사 본문 내용 요약"}]}
 checks에는 카드에 쓴 숫자·날짜·표결·인물 관련 사실을 빠짐없이 넣어. 사람이 원문과 대조할 목록이야.
@@ -104,7 +104,9 @@ def parse(text):
             c["type"] = "text"
             c.pop("number", None)
     post.setdefault("caption", "")
-    post.setdefault("hashtags", [])
+    # 인스타는 게시물당 해시태그 5개까지 (2025-12부터): 채널 고유 태그 + AI 태그 4개
+    tags = ["3분테크"] + [str(t).lstrip("#").replace(" ", "") for t in post.get("hashtags", [])]
+    post["hashtags"] = list(dict.fromkeys(t for t in tags if t))[:5]
     post["checks"] = [x for x in post.get("checks", []) if isinstance(x, dict) and x.get("claim")]
     post["warnings"] = lint(post)
     return post

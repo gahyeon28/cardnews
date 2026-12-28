@@ -164,3 +164,14 @@ def test_parse_accepts_body_as_list():
     bad["cards"][1]["body"] = ["첫 문장이에요.", "둘째 문장이에요."]
     post = w.parse(json.dumps(bad, ensure_ascii=False))
     assert post["cards"][1]["body"] == "첫 문장이에요.\n둘째 문장이에요."
+
+
+def test_hashtags_capped_at_five():
+    import write as w
+    many = json.loads(json.dumps(SAMPLE))
+    many["hashtags"] = ["#반도체", "HBM", "AI 반도체", "IT뉴스", "카드뉴스", "취준"]
+    post = w.parse(json.dumps(many, ensure_ascii=False))
+    assert post["hashtags"] == ["3분테크", "반도체", "HBM", "AI반도체", "IT뉴스"]
+    body = issue_body({**SAMPLE, "hashtags": [f"t{i}" for i in range(8)]}, "posts/x", "me/repo")
+    _, caption = parse_issue(body)
+    assert caption.count("#") == 5 and "#t4" in caption and "#t5" not in caption
