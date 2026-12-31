@@ -13,6 +13,11 @@ MODEL = os.environ.get("MODEL") or "gemini-flash-latest"
 FALLBACK_MODEL = "gemini-flash-lite-latest"  # 기본 모델이 붐비면 가벼운 모델로
 RETRY_WAITS = [30, 90]  # 서버 혼잡(429·5xx)·시간 초과 때 기다렸다 다시 시도 (초)
 CATEGORIES = {"IT", "AI", "반도체"}
+CATEGORY_GUIDE = """분야 기준:
+- 반도체: 칩 설계·제조·파운드리·메모리(HBM 등)·장비·소재, 반도체 기업과 반도체 정책
+- AI: AI 모델·AI 서비스·AI 기업, AI 규제와 AI 인재
+- IT: 반도체·AI가 중심이 아닌 나머지 정보기술 — 플랫폼·앱 서비스, 보안·해킹·개인정보, 통신(5G·6G), 클라우드·데이터센터 운영, 스마트폰·기기, 게임, 핀테크, 공공 IT·디지털 정책, 빅테크 실적·전략
+"""
 TYPES = {"cover", "text", "number", "list", "outro"}
 BODY_LIMIT = 90
 HYPE_WORDS = ["역대급", "초강수", "충격", "무서운", "대박", "역사적", "만장일치"]
@@ -24,6 +29,8 @@ PICK_PROMPT = """너는 IT·AI·반도체 뉴스 에디터야. 아래는 최근 
 1. 가장 최근 소식일 것. 같은 이슈라도 가장 새로운 진행 상황(예: 상원 통과 → 하원 통과)을 다룬 기사를 골라.
 2. 산업·채용에 영향이 큰 것 (규제, 대형 투자, 신기술 양산, 대기업 실적·전략).
 3. 홍보성 보도자료, 행사 안내, 인사 소식, 주가 단순 등락은 제외.
+
+{category_rule}
 
 그 이슈를 다룬 기사 번호를 1~3개 골라 (가장 정확하고 자세해 보이는 것 먼저).
 JSON만 출력해: {"pick": [번호, ...], "reason": "한 줄 이유"}
@@ -148,7 +155,7 @@ def pick(articles):
     listing = "\n".join(f"{i}. ({a.get('published', '')}) [{a['source']}] {a['title']}\n   {a['summary'][:200]}"
                         for i, a in enumerate(articles))
     try:
-        idx = [int(i) for i in json.loads(re.search(r"\{.*\}", ask(PICK_PROMPT + listing), re.S).group())["pick"]]
+        idx = [int(i) for i in json.loads(re.search(r"\{.*\}", ask(PICK_PROMPT.replace("{category_rule}", CATEGORY_GUIDE) + listing), re.S).group())["pick"]]
         chosen = [articles[i] for i in idx if 0 <= i < len(articles)][:3]
     except (AttributeError, ValueError, KeyError, TypeError):
         chosen = []
@@ -166,7 +173,8 @@ def write(articles):
         f"[{a['source']}] {a['title']} ({a['url']})\n게시: {a.get('published', '')}\n"
         f"{article_text(a['url']) or '(본문을 못 가져와 요약만 있음) ' + a['summary']}"
         for a in chosen)
-    return parse(ask(WRITE_PROMPT + material))
+    rule = f"\n[분야] category는 아래 기준으로 정해. 보안·통신·플랫폼처럼 AI나 반도체가 중심이 아닌 이슈는 IT야.\n{CATEGORY_GUIDE}\n"
+    return parse(ask(WRITE_PROMPT.replace("기사:\n", rule + "기사:\n") + material))
 
 
 def ask(prompt):

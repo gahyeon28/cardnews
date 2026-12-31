@@ -31,7 +31,7 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           MODEL: ${{ vars.MODEL }}   # 비워두면 gemini-flash-latest
         run: |
-          dir=$(python make_post.py ${{ inputs.sample && '--sample' || '' }} | tail -1)
+          dir=$(python make_post.py ${{ inputs.sample && '--sample' || '' }} | tee /dev/stderr | tail -1)  # tee: 진행 기록을 로그에도 남김
           echo "dir=$dir" >> "$GITHUB_OUTPUT"
 
       - name: 이미지 커밋

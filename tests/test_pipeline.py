@@ -175,3 +175,14 @@ def test_hashtags_capped_at_five():
     body = issue_body({**SAMPLE, "hashtags": [f"t{i}" for i in range(8)]}, "posts/x", "me/repo")
     _, caption = parse_issue(body)
     assert caption.count("#") == 5 and "#t4" in caption and "#t5" not in caption
+
+
+def test_prompts_carry_category_guide(monkeypatch):
+    import write as w
+    monkeypatch.setattr(w, "article_text", lambda url: "본문")
+    prompts = []
+    replies = [_ai_reply('{"pick": [0]}'), _ai_reply(json.dumps(SAMPLE, ensure_ascii=False))]
+    monkeypatch.setattr(w, "ask", lambda p: prompts.append(p) or replies.pop(0).json()["choices"][0]["message"]["content"])
+    w.write([{"source": "s", "title": "t", "url": "u", "summary": "x", "published": "2026-12-31 09:00"}])
+    assert "분야 기준" in prompts[0] and "보안" in prompts[0] and "{category_rule}" not in prompts[0]
+    assert "분야 기준" in prompts[1] and prompts[1].rstrip().endswith("본문")
